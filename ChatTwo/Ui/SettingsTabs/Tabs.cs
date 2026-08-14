@@ -181,44 +181,50 @@ public sealed class Tabs : ISettingsTab
 
                         ImGui.SameLine();
 
-                        var selectedWorld = worlds.FindIndex(world => world.RowId == tab.TellTarget.World);
-                        if (selectedWorld == -1)
-                            selectedWorld = 0;
-
-                        using (var combo = ImRaii.Combo("###player-world", worlds[selectedWorld].Name.ToString()))
+                        if (worlds.Count == 0)
                         {
-                            if (combo.Success)
-                            {
-                                var lastDc = worlds.First().DataCenter.RowId;
-                                foreach (var (idx, world) in worlds.Index())
-                                {
-                                    if (lastDc != world.DataCenter.RowId)
-                                    {
-                                        lastDc = world.DataCenter.RowId;
-                                        ImGui.Separator();
-                                    }
+                            ImGui.TextDisabled("No worlds available");
+                        }
+                        else
+                        {
+                            var selectedWorld = worlds.FindIndex(world => world.RowId == tab.TellTarget.World);
+                            if (selectedWorld == -1)
+                                selectedWorld = 0;
 
-                                    if (ImGui.Selectable(world.Name.ToString(), selectedWorld == idx))
+                            using (var combo = ImRaii.Combo("###player-world", worlds[selectedWorld].Name.ToString()))
+                            {
+                                if (combo.Success)
+                                {
+                                    var lastDc = worlds.First().DataCenter.RowId;
+                                    foreach (var (idx, world) in worlds.Index())
                                     {
-                                        selectedWorld = idx;
-                                        tab.TellTarget.World = worlds[selectedWorld].RowId;
+                                        if (lastDc != world.DataCenter.RowId)
+                                        {
+                                            lastDc = world.DataCenter.RowId;
+                                            ImGui.Separator();
+                                        }
+
+                                        if (ImGui.Selectable(world.Name.ToString(), selectedWorld == idx))
+                                        {
+                                            selectedWorld = idx;
+                                            tab.TellTarget.World = worlds[selectedWorld].RowId;
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if (tab.TellTarget.ContentId == 0)
-                        ImGuiUtil.WrappedTextWithColor(ImGuiColors.DalamudOrange, Language.Options_Tabs_ContentIdWarning);
+                        if (tab.TellTarget.ContentId == 0)
+                            ImGuiUtil.WrappedTextWithColor(ImGuiColors.DalamudOrange, Language.Options_Tabs_ContentIdWarning);
 
-                    var target = (Plugin.TargetManager.SoftTarget ?? Plugin.TargetManager.Target) as IPlayerCharacter;
-                    using (ImRaii.Disabled(target == null))
-                    {
-                        if (ImGui.Button(Language.Options_Tab_SetTarget) && target != null)
-                            tab.TellTarget.FromTarget(target);
+                        var target = (Plugin.TargetManager.SoftTarget ?? Plugin.TargetManager.Target) as IPlayerCharacter;
+                        using (ImRaii.Disabled(target == null))
+                        {
+                            if (ImGui.Button(Language.Options_Tab_SetTarget) && target != null)
+                                tab.TellTarget.FromTarget(target);
+                        }
                     }
                 }
-            }
 
             using var disabled = ImRaii.Disabled(tab.Channel == InputChannel.Tell);
             ImGuiUtil.ChannelSelector(Language.Options_Tabs_Channels, tab.SelectedChannels);
@@ -239,4 +245,5 @@ public sealed class Tabs : ISettingsTab
         if (doOpens)
             ToOpen = -2;
     }
+}
 }

@@ -491,12 +491,46 @@ public sealed class PayloadHandler
             if (Plugin.PlayerState.HomeWorld.IsValid)
                 world = Plugin.PlayerState.HomeWorld;
 
+        // Fallback: extract world info from sender chunks if PlayerPayload world is invalid
+        var effectiveWorldName = world.Value.IsPublic ? world.Value.Name.ToString() : null;
+        var effectiveWorldId = world.RowId;
+
+        if (string.IsNullOrEmpty(effectiveWorldName) && chunk.Message?.Sender is { Count: > 0 } senderChunks)
+        {
+            var extractedName = ExtractWorldNameFromChunks(senderChunks);
+            if (!string.IsNullOrEmpty(extractedName))
+            {
+                effectiveWorldName = extractedName;
+                foreach (var w in Sheets.WorldSheet)
+                {
+                    if (w.Name.ToString() == extractedName)
+                    {
+                        effectiveWorldId = w.RowId;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (string.IsNullOrEmpty(effectiveWorldName) && Plugin.PlayerState.HomeWorld.IsValid)
+        {
+            var hasCrossWorldIcon = chunk.Message?.Sender.OfType<IconChunk>()
+                .Any(c => c.Icon == BitmapFontIcon.CrossWorld) == true;
+            if (!hasCrossWorldIcon)
+            {
+                effectiveWorldName = Plugin.PlayerState.HomeWorld.Value.Name.ToString();
+                effectiveWorldId = Plugin.PlayerState.HomeWorld.RowId;
+            }
+        }
+
+        var hasWorldInfo = !string.IsNullOrEmpty(effectiveWorldName) && effectiveWorldId != 0;
+
         var name = new List<Chunk> { new TextChunk(ChunkSource.None, null, player.PlayerName) };
-        if (world.Value.IsPublic)
+        if (hasWorldInfo)
         {
             name.AddRange([
                 new IconChunk(ChunkSource.None, null, BitmapFontIcon.CrossWorld),
-                new TextChunk(ChunkSource.None, null, world.Value.Name.ToString())
+                new TextChunk(ChunkSource.None, null, effectiveWorldName)
             ]);
         }
 
@@ -510,25 +544,25 @@ public sealed class PayloadHandler
             if (!Sheets.IsInForay())
             {
                 InputHandler.ChatInput = $"/tell {player.PlayerName}";
-                if (world.Value.IsPublic)
-                    InputHandler.ChatInput += $"@{world.Value.Name}";
+                if (hasWorldInfo)
+                    InputHandler.ChatInput += $"@{effectiveWorldName}";
 
                 InputHandler.ChatInput += " ";
             }
             else if (validContentId)
             {
-                InputHandler.Plugin.Functions.Chat.SetEurekaTellChannel(player.PlayerName, world.Value.Name.ToString(), (ushort) world.RowId, 0, chunk.Message!.ContentId, 0, false);
+                InputHandler.Plugin.Functions.Chat.SetEurekaTellChannel(player.PlayerName, effectiveWorldName ?? "", (ushort) effectiveWorldId, 0, chunk.Message!.ContentId, 0, false);
             }
 
             InputHandler.Activate = true;
         }
 
-        if (world.Value.IsPublic)
+        if (hasWorldInfo)
         {
             var party = Plugin.PartyList;
             var leader = party[(int) party.PartyLeaderIndex]?.ContentId;
             var isLeader = party.Length == 0 || Plugin.PlayerState.ContentId == leader;
-            var member = party.FirstOrDefault(member => member.Name.TextValue == player.PlayerName && member.World.RowId == world.RowId);
+            var member = party.FirstOrDefault(member => member.Name.TextValue == player.PlayerName && member.World.RowId == effectiveWorldId);
             var isInParty = member != null;
             var inInstance = GameFunctions.GameFunctions.IsInInstance();
             var inPartyInstance = Sheets.TerritorySheet.GetRow(Plugin.ClientState.TerritoryType).TerritoryIntendedUse.RowId is 41 or 47 or 48 or 52 or 53 or 61;
@@ -547,10 +581,10 @@ public sealed class PayloadHandler
                         if (menu.Success)
                         {
                             if (ImGui.Selectable(Language.Context_InviteToParty_SameWorld))
-                                GameFunctions.Party.InviteSameWorld(player.PlayerName, (ushort)world.RowId, chunk.Message?.ContentId ?? 0);
+                                GameFunctions.Party.InviteSameWorld(player.PlayerName, (ushort)effectiveWorldId, chunk.Message?.ContentId ?? 0);
 
                             if (validContentId && ImGui.Selectable(Language.Context_InviteToParty_DifferentWorld))
-                                GameFunctions.Party.InviteOtherWorld(chunk.Message!.ContentId, (ushort)world.RowId);
+                                GameFunctions.Party.InviteOtherWorld(chunk.Message!.ContentId, (ushort)effectiveWorldId);
                         }
                     }
                 }
@@ -565,23 +599,23 @@ public sealed class PayloadHandler
                 }
             }
 
-            var isFriend = GameFunctions.GameFunctions.GetFriends().Any(friend => friend.NameString == player.PlayerName && friend.HomeWorld == world.RowId);
+            var isFriend = GameFunctions.GameFunctions.GetFriends().Any(friend => friend.NameString == player.PlayerName && friend.HomeWorld == effectiveWorldId);
             if (!isFriend && ImGui.Selectable(Language.Context_SendFriendRequest))
-                InputHandler.Plugin.Functions.SendFriendRequest(player.PlayerName, (ushort) world.RowId);
+                InputHandler.Plugin.Functions.SendFriendRequest(player.PlayerName, (ushort) effectiveWorldId);
 
             using (var menuBlockFunctions = ImRaii.Menu(Language.Context_BlockFunctions))
             {
                 if (menuBlockFunctions.Success)
                 {
                     if (ImGui.Selectable(Language.Context_AddToBlacklist))
-                        InputHandler.Plugin.Functions.AddToBlacklist(player.PlayerName, (ushort)world.RowId);
+                        InputHandler.Plugin.Functions.AddToBlacklist(player.PlayerName, (ushort)effectiveWorldId);
 
                     if (chunk.Message != null)
                     {
                         var message = chunk.Message;
 
                         if (message.AccountId != 0 && ImGui.Selectable(Language.Context_AddToMuteList))
-                            InputHandler.Plugin.Functions.AddToMuteList(message.AccountId, message.ContentId, player.PlayerName, (short) world.RowId);
+                            InputHandler.Plugin.Functions.AddToMuteList(message.AccountId, message.ContentId, player.PlayerName, (short) effectiveWorldId);
 
                         if (ImGui.Selectable(Language.Context_AddToTermsFilter))
                             InputHandler.Plugin.Functions.AddToTermsList(message.ContentSource);
@@ -590,7 +624,7 @@ public sealed class PayloadHandler
             }
 
             if (GameFunctions.GameFunctions.IsMentor() && ImGui.Selectable(Language.Context_InviteToNoviceNetwork))
-                GameFunctions.Context.InviteToNoviceNetwork(player.PlayerName, (ushort) world.RowId);
+                GameFunctions.Context.InviteToNoviceNetwork(player.PlayerName, (ushort) effectiveWorldId);
         }
 
         var inputChannel = chunk.Message?.Code.Type.ToInputChannel();
@@ -624,6 +658,16 @@ public sealed class PayloadHandler
             return character;
         }
 
+        return null;
+    }
+
+    private static string? ExtractWorldNameFromChunks(List<Chunk> chunks)
+    {
+        for (var i = 0; i < chunks.Count; i++)
+        {
+            if (chunks[i] is IconChunk { Icon: BitmapFontIcon.CrossWorld } && i + 1 < chunks.Count && chunks[i + 1] is TextChunk text)
+                return text.Content;
+        }
         return null;
     }
 

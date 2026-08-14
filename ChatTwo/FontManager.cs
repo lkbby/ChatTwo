@@ -38,13 +38,22 @@ public class FontManager
         }
         else
         {
-            GameSymFont = ServerCore.HttpClient.GetAsync("https://img.finalfantasyxiv.com/lds/pc/global/fonts/FFXIV_Lodestone_SSF.ttf")
-                .Result
-                .Content
-                .ReadAsByteArrayAsync()
-                .Result;
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                GameSymFont = ServerCore.HttpClient.GetAsync("https://img.finalfantasyxiv.com/lds/pc/global/fonts/FFXIV_Lodestone_SSF.ttf", cts.Token)
+                    .Result
+                    .Content
+                    .ReadAsByteArrayAsync()
+                    .Result;
 
-            Dalamud.Utility.FilesystemUtil.WriteAllBytesSafe(filePath, GameSymFont);
+                Dalamud.Utility.FilesystemUtil.WriteAllBytesSafe(filePath, GameSymFont);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Warning(ex, "Failed to download FFXIV_Lodestone_SSF.ttf, game symbols will not be available.");
+                GameSymFont = [];
+            }
         }
     }
 
@@ -91,6 +100,8 @@ public class FontManager
         }
 
         var ranges = new List<nint> { (nint)ImGui.GetIO().Fonts.GetGlyphRangesDefault() };
+        // Always load Chinese simplified common glyphs for CN server compatibility
+        ranges.Add((nint)ImGui.GetIO().Fonts.GetGlyphRangesChineseSimplifiedCommon());
         foreach (var extraRange in Enum.GetValues<ExtraGlyphRanges>())
             if (Plugin.Config.ExtraGlyphRanges.HasFlag(extraRange))
                 ranges.Add(extraRange.Range());

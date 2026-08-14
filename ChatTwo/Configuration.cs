@@ -98,7 +98,7 @@ public class Configuration : IPluginConfiguration
     public HashSet<string> BlockedEmotes = [];
 
     public bool FontsEnabled = true;
-    public ExtraGlyphRanges ExtraGlyphRanges = 0;
+    public ExtraGlyphRanges ExtraGlyphRanges = ExtraGlyphRanges.ChineseSimplifiedCommon;
     public float FontSizeV2 = 12.75f;
     public float SymbolsFontSizeV2 = 12.75f;
     public SingleFontSpec GlobalFontV2 = new()

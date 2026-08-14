@@ -1,5 +1,6 @@
 ﻿using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using ChatTwo.Code;
 using ChatTwo.GameFunctions;
 using ChatTwo.GameFunctions.Types;
@@ -227,7 +228,7 @@ public class InputHandler
         if (Activate)
         {
             Activate = false;
-            data.CursorPos = ActivatePos > -1 ? ActivatePos : ChatInput.Length;
+            data.CursorPos = ActivatePos > -1 ? ActivatePos : Encoding.UTF8.GetByteCount(ChatInput);
             data.SelectionStart = data.SelectionEnd = data.CursorPos;
             ActivatePos = -1;
         }
